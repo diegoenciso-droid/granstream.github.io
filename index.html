@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard Licencias Entel Grandstream</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Google Sans', Arial, sans-serif; background: #f8f9fa; color: #202124; font-size: 14px; }
+  .header { background: #1a73e8; color: white; padding: 16px 24px; display: flex; align-items: center; gap: 12px; }
+  .header h1 { font-size: 18px; font-weight: 500; }
+  .header span { font-size: 13px; opacity: 0.85; }
+  .wrap { padding: 20px 24px; max-width: 1200px; margin: 0 auto; }
+  .tab-bar { display: flex; gap: 0; margin-bottom: 20px; border-bottom: 2px solid #dadce0; background: white; border-radius: 8px 8px 0 0; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+  .tab { padding: 12px 20px; font-size: 14px; font-weight: 500; cursor: pointer; border-bottom: 3px solid transparent; color: #5f6368; background: none; border-top: none; border-left: none; border-right: none; margin-bottom: -2px; transition: all 0.15s; }
+  .tab:hover { color: #1a73e8; background: #f1f3f4; }
+  .tab.active { color: #1a73e8; border-bottom: 3px solid #1a73e8; }
+  .section { display: none; }
+  .section.active { display: block; }
+  .metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .metric { background: white; border-radius: 8px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.10); border-left: 4px solid #dadce0; }
+  .metric.green { border-left-color: #34a853; }
+  .metric.amber { border-left-color: #fbbc04; }
+  .metric.red { border-left-color: #ea4335; }
+  .metric.blue { border-left-color: #1a73e8; }
+  .metric-label { font-size: 11px; color: #5f6368; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+  .metric-value { font-size: 28px; font-weight: 600; color: #202124; }
+  .metric-sub { font-size: 11px; color: #9aa0a6; margin-top: 3px; }
+  .charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+  .card { background: white; border-radius: 8px; padding: 16px 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.10); margin-bottom: 16px; }
+  .card-title { font-size: 13px; font-weight: 600; color: #5f6368; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 14px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 10px; }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #5f6368; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-weight: 600; font-size: 11px; color: #5f6368; text-transform: uppercase; letter-spacing: 0.04em; padding: 10px 12px; border-bottom: 2px solid #f1f3f4; background: #f8f9fa; }
+  td { padding: 10px 12px; border-bottom: 1px solid #f1f3f4; color: #202124; vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: #f8f9fa; }
+  .badge { display: inline-block; padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .badge-green { background: #e6f4ea; color: #137333; }
+  .badge-amber { background: #fef7e0; color: #b05c00; }
+  .badge-red { background: #fce8e6; color: #c5221f; }
+  .badge-blue { background: #e8f0fe; color: #1a56db; }
+  .badge-gray { background: #f1f3f4; color: #5f6368; }
+  .filters { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; align-items: center; }
+  .filter-label { font-size: 12px; font-weight: 600; color: #5f6368; }
+  select, input[type="text"] { font-size: 13px; padding: 7px 12px; border-radius: 6px; border: 1px solid #dadce0; background: white; color: #202124; outline: none; transition: border 0.15s; }
+  select:focus, input[type="text"]:focus { border-color: #1a73e8; }
+  input[type="text"] { width: 220px; }
+  .table-wrap { overflow-x: auto; }
+  .alert-banner { background: #fef7e0; border: 1px solid #fbbc04; border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; font-size: 13px; color: #7a4f03; display: flex; align-items: center; gap: 8px; }
+  @media (max-width: 640px) {
+    .charts-row { grid-template-columns: 1fr; }
+    .wrap { padding: 12px 14px; }
+    .metric-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <h1>📊 Licencias Clientes Entel · Grandstream CloudUCM</h1>
+    <span id="update-date"></span>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="tab-bar">
+    <button class="tab active" onclick="switchTab('resumen')">Resumen</button>
+    <button class="tab" onclick="switchTab('vencimientos')">Vencimientos</button>
+    <button class="tab" onclick="switchTab('clientes')">Todos los clientes</button>
+  </div>
+
+  <!-- RESUMEN -->
+  <div id="tab-resumen" class="section active">
+    <div class="metric-grid" id="metrics"></div>
+    <div class="charts-row">
+      <div class="card">
+        <div class="card-title">Estado de licencias</div>
+        <div class="legend" id="status-legend"></div>
+        <div style="position:relative;width:100%;height:200px;"><canvas id="statusChart"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Distribución por plan</div>
+        <div class="legend" id="plan-legend"></div>
+        <div style="position:relative;width:100%;height:200px;"><canvas id="planChart"></canvas></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Vencimientos por mes · próximos 18 meses</div>
+      <div style="position:relative;width:100%;height:200px;"><canvas id="timelineChart"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Top 15 clientes · extensiones contratadas</div>
+      <div style="position:relative;height:340px;"><canvas id="extChart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- VENCIMIENTOS -->
+  <div id="tab-vencimientos" class="section">
+    <div class="alert-banner" id="alert-banner"></div>
+    <div class="card">
+      <div class="card-title">Clientes que vencen en los próximos 90 días</div>
+      <div class="table-wrap">
+        <table id="expiring-table">
+          <thead><tr><th>Cliente</th><th>Plan</th><th>Fecha venc.</th><th>Días restantes</th><th>Status</th><th>Renovación</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="charts-row">
+      <div class="card">
+        <div class="card-title">Estado de renovación (ESTADO.1)</div>
+        <div class="legend" id="renewal-legend"></div>
+        <div style="position:relative;width:100%;height:180px;"><canvas id="renewalChart"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Clientes suspendidos</div>
+        <div class="table-wrap">
+          <table id="suspended-table">
+            <thead><tr><th>Cliente</th><th>Plan</th><th>Estado</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CLIENTES -->
+  <div id="tab-clientes" class="section">
+    <div class="filters">
+      <span class="filter-label">Buscar:</span>
+      <input type="text" id="search" placeholder="Nombre del cliente…" oninput="renderTable()">
+      <span class="filter-label">Estado:</span>
+      <select id="filter-status" onchange="renderTable()"><option value="">Todos</option></select>
+      <span class="filter-label">Plan:</span>
+      <select id="filter-plan" onchange="renderTable()"><option value="">Todos</option></select>
+      <span class="filter-label">Renovación:</span>
+      <select id="filter-estado" onchange="renderTable()"><option value="">Todos</option><option value="RENOVAR">RENOVAR</option><option value="AUN FALTA">AUN FALTA</option></select>
+    </div>
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Cliente</th><th>Plan</th><th>Ext.</th><th>Calls</th><th>Inicio</th><th>Vence</th><th>Status</th><th>Renovación</th></tr></thead>
+          <tbody id="client-tbody"></tbody>
+        </table>
+      </div>
+      <div style="margin-top:10px;font-size:12px;color:#9aa0a6;" id="table-count"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+document.getElementById('update-date').textContent = 'Actualizado: ' + new Date().toLocaleDateString('es-PE', { day:'2-digit', month:'long', year:'numeric' });
+
+const raw = [
+  ["ACEROS COMERCIALES","SOHO",20,8,"2024-10-29","2026-10-30","ACTIVO","AUN FALTA"],
+  ["ACRUTA & TAPIA INGENIEROS","SOHO",20,8,"2025-06-09","2026-06-09","ACTIVO-RENOVAR","RENOVAR"],
+  ["ARBRAYSS LASER","SOHO",20,8,null,"2026-06-12",null,"RENOVAR"],
+  ["ASCENSORES TELEFONIA","Startup",10,4,null,"2026-11-13",null,"AUN FALTA"],
+  ["AROMAS DEL PERU","PLUS",50,16,null,"2026-10-12",null,"AUN FALTA"],
+  ["APPLE GLASS","Startup",10,4,null,"2026-06-28",null,"AUN FALTA"],
+  ["AMROP","Startup",19,4,null,"2026-12-19",null,"AUN FALTA"],
+  ["AGRICOLA DON RICARDO","Startup with Add-on",250,16,"2025-03-17","2026-03-17","ACTIVO-RENOVAR","RENOVAR"],
+  ["ALIGNET","SOHO with Add-on",36,12,null,"2026-09-15",null,"AUN FALTA"],
+  ["ALICIA GUZMAN DE CASTILLO","Startup",10,4,"2025-02-27","2026-02-27","ACTIVO-RENOVAR","RENOVAR"],
+  ["AQP EXPRESS CARGO","SOHO with Add-on",36,12,"2024-10-29","2026-10-29",null,"AUN FALTA"],
+  ["AUTOMAQ CORPORATION","Startup",10,4,"2024-09-30","2026-10-30",null,"AUN FALTA"],
+  ["CENTRO DE REHABILITACION DENTAL ESPECIALIZADA","SOHO",20,8,"2024-11-21","2026-11-21","ACTIVO-RENOVAR","AUN FALTA"],
+  ["CENTRO MEDONC","SOHO with Add-on",36,12,"2025-05-30","2026-05-30","ACTIVO-RENOVAR","RENOVAR"],
+  ["CGM RENTAL","Plus with Add-on",226,20,"2024-08-27","2027-08-27","ACTIVO-RENOVAR","AUN FALTA"],
+  ["CHINA ROAD","Startup",10,4,"2025-03-18","2026-03-18","ACTIVO-RENOVAR","RENOVAR"],
+  ["CIMEC INGENIEROS","SOHO",20,8,"2025-04-22","2026-04-22","SUSPENDIDO-NO RENOVAR","RENOVAR"],
+  ["COPISERVICE","SOHO",20,8,null,"2026-11-20",null,"AUN FALTA"],
+  ["CECHRIZA","SOHO with Add-on",36,12,null,"2026-09-24",null,"AUN FALTA"],
+  ["CHAPI MINERAL","Startup",10,4,null,"2026-09-01",null,"AUN FALTA"],
+  ["CIRCULO A1 SCHOOL","Startup",10,4,"2025-05-21","2026-05-21",null,"RENOVAR"],
+  ["CORPORACION PETROQUIMICA","Startup",10,4,"2024-10-25","2026-10-25","ACTIVO","AUN FALTA"],
+  ["DAKOTA SOLUTIONS",null,null,null,null,null,null,"RENOVAR"],
+  ["DIESTRA","Startup",10,4,"2025-05-12","2026-05-12","ACTIVO-RENOVAR","RENOVAR"],
+  ["DINESA FOODS","Startup",10,4,"2024-12-08","2025-12-08","SUSPENDIDO-NO RENOVAR","RENOVAR"],
+  ["ELECTRO REGASA","Startup",10,4,null,"2026-09-04",null,"AUN FALTA"],
+  ["DISTRIBUIDORA DEPORTIVA PUMA","Startup",10,4,null,"2026-07-30",null,"AUN FALTA"],
+  ["DPP CORP","SOHO",26,8,"2024-12-18","2026-12-19","COMERCIAL VE SI RENUEVA","AUN FALTA"],
+  ["ENVASE LOS PINOS","Startup",10,4,null,"2026-10-30",null,"AUN FALTA"],
+  ["EVERGREEN","Plus with Add-on",260,16,"2025-06-16","2026-06-16","ACTIVO-RENOVAR","AUN FALTA"],
+  ["FIESTAS RAMIREZ","Startup",10,4,"2025-05-29","2026-05-29","SUSPENDIDO-NO RENOVAR","RENOVAR"],
+  ["FINANCOOP","SOHO",20,8,"2025-04-24","2026-04-24","ACTIVO-RENOVAR","RENOVAR"],
+  ["GABEL CORREDORES","SOHO with Add-on",220,8,"2025-09-24","2026-09-24",null,"AUN FALTA"],
+  ["HAWK LOGISTICS SOLUTIONS","SOHO with Add-on Extra 50GB",20,8,"2025-06-17","2026-06-17","ACTIVO-RENOVAR","AUN FALTA"],
+  ["HAWK LOGISTICS SOLUTIONS","Startup",10,4,"2024-11-22","2026-11-22",null,"AUN FALTA"],
+  ["INFRASTRUCTURE & DATABASE CONSULTING","Startup",10,4,"2025-03-20","2026-03-20","ACTIVO-RENOVAR","RENOVAR"],
+  ["INSTITUTO BIOQUIMICO DR F REMY",null,null,null,null,null,null,"RENOVAR"],
+  ["ICETEL PERU","Startup",10,4,null,"2026-11-14",null,"AUN FALTA"],
+  ["I-PEX PERU","Startup with Add-on",26,8,"2025-01-16","2026-01-16","ACTIVO-RENOVAR","RENOVAR"],
+  ["J Y C POWER","Startup",10,4,null,"2026-07-11",null,"AUN FALTA"],
+  ["JOSPAC IMPORT","Startup",10,4,"2025-06-15","2026-06-15","ACTIVO-RENOVAR","AUN FALTA"],
+  ["LAT PERU","Startup",10,4,null,"2027-01-03",null,"AUN FALTA"],
+  ["JV ASCENSORES","Startup",10,4,"2025-01-19","2026-01-19","ACTIVO-RENOVAR","RENOVAR"],
+  ["LA VIGA","PLUS",50,16,null,"2026-06-11",null,"RENOVAR"],
+  ["LA HACIENDA BRASA","Startup",10,4,"2024-10-01","2026-10-20","ACTIVO","AUN FALTA"],
+  ["LA MOLINA CENTRO DE REHABILITACION DENTAL","Startup",10,4,"2024-11-23","2026-11-23","ACTIVO-RENOVAR","AUN FALTA"],
+  ["LIDERTEC","Startup",10,4,"2024-10-25","2026-10-25","ACTIVO","AUN FALTA"],
+  ["LINDE PERU","Pro with Add-on",300,32,"2025-02-17","2026-02-17","ACTIVO-RENOVAR","RENOVAR"],
+  ["MIRANDA LANDA","Startup",10,4,null,"2026-07-17",null,"AUN FALTA"],
+  ["MEDELCO","Startup",10,4,"2025-06-13","2026-06-13",null,"AUN FALTA"],
+  ["NUESTRA SEÑORA DEL CARMEN",null,null,null,null,null,null,"RENOVAR"],
+  ["ORBES AGRICOLA","Startup",10,4,null,"2026-09-13",null,"AUN FALTA"],
+  ["NUEVAS OPCIONES EN VARIEDADES ALIMENTARIAS",null,null,null,null,null,null,"RENOVAR"],
+  ["PETRO PERU","SOHO with Add-on",36,12,"2024-09-13","2026-09-13","ACTIVO-RENOVAR","AUN FALTA"],
+  ["QUIKRETE PERU","Startup",10,4,"2025-01-03","2026-01-03","ACTIVO-RENOVAR","RENOVAR"],
+  ["RUMI IMPORT","SOHO",26,8,"2024-12-18","2026-12-18",null,"AUN FALTA"],
+  ["SALUD ENERGIA Y VIDA",null,null,null,null,null,null,"RENOVAR"],
+  ["SANTIAGO RODRIGUEZ BANDA","Startup",10,4,"2025-05-11","2026-05-11","ACTIVO-RENOVAR","RENOVAR"],
+  ["SCHENKER PERU","SOHO with Add-on",220,8,null,"2026-09-20",null,"AUN FALTA"],
+  ["SOCIEDAD AMIGOS MECANIOS INDUSTRIALES","Startup",10,4,null,"2026-11-13",null,"AUN FALTA"],
+  ["SERVICIOS DENTALES JESUS MARIA SERDENT","Startup",10,4,"2024-11-23","2026-11-23","ACTIVO-RENOVAR","AUN FALTA"],
+  ["SMC CORPORATION","Startup",10,4,"2024-09-27","2026-10-27","NO RENOVAR","AUN FALTA"],
+  ["SOLGAS","Startup with Add-on",26,8,"2025-01-14","2026-01-14","RENOVAR","RENOVAR"],
+  ["TRADI SAC","Pro with Add-on",300,32,null,"2028-12-29",null,"AUN FALTA"],
+  ["TARAPOTO COURIER","Startup",10,4,"2025-06-07","2026-06-07","SUSPENDIDO-NO RENOVAR","RENOVAR"],
+  ["VIAJES ROSARIO FLOREZ","SOHO",20,8,"2025-07-07","2026-07-07",null,"AUN FALTA"],
+  ["XELYNTOR","Startup",10,4,null,"2026-09-26",null,"AUN FALTA"],
+  ["WORLD CARRIER EXPRESS",null,null,null,null,null,null,"RENOVAR"],
+  ["WSP PERU","Startup",10,4,"2024-10-08","2026-11-07","ACTIVO-RENOVAR","AUN FALTA"],
+  ["ZUZUNAGA & ASSERETO ABOGADOS","SOHO",20,8,"2027-04-27","2026-04-26","ACTIVO RENOVAR","RENOVAR"]
+];
+
+const today = new Date();
+today.setHours(0,0,0,0);
+
+const clients = raw.map(r => ({
+  name: r[0], plan: r[1]||'—', ext: r[2], cc: r[3],
+  start: r[4] ? new Date(r[4]) : null,
+  endDate: r[5] ? new Date(r[5]) : null,
+  status: r[6]||'—', estado: r[7]||'—'
+}));
+
+function daysLeft(d) { if (!d) return null; return Math.round((d - today) / 86400000); }
+
+function normPlan(p) {
+  if (!p||p==='—') return 'Sin datos';
+  const l = p.toLowerCase();
+  if (l.includes('pro')) return 'Pro';
+  if (l.includes('plus')) return 'Plus';
+  if (l.includes('soho')) return 'SOHO';
+  return 'Startup';
+}
+
+function normStatus(s) {
+  if (!s||s==='—') return 'Sin datos';
+  const l = s.toLowerCase();
+  if (l.includes('suspendido')||l.includes('no renovar')) return 'Suspendido';
+  if (l.includes('activo')) return 'Activo';
+  if (l.includes('renovar')||l.includes('comercial')) return 'Por renovar';
+  return 'Sin datos';
+}
+
+function badgeStatus(s) {
+  const n = normStatus(s);
+  const cls = n==='Activo'?'badge-green':n==='Suspendido'?'badge-red':n==='Por renovar'?'badge-amber':'badge-gray';
+  return `<span class="badge ${cls}">${s}</span>`;
+}
+function badgeEstado(e) {
+  return e==='RENOVAR'?`<span class="badge badge-amber">${e}</span>`:e==='AUN FALTA'?`<span class="badge badge-blue">${e}</span>`:`<span class="badge badge-gray">${e}</span>`;
+}
+
+// Metrics
+const total = clients.length;
+const activos = clients.filter(c => normStatus(c.status)==='Activo').length;
+const porRenovar = clients.filter(c => c.status.toLowerCase().includes('renovar')||c.estado==='RENOVAR').length;
+const suspendidos = clients.filter(c => normStatus(c.status)==='Suspendido').length;
+const expiringSoon = clients.filter(c => { const d=daysLeft(c.endDate); return d!==null&&d>=0&&d<=90; }).length;
+
+document.getElementById('metrics').innerHTML = `
+  <div class="metric"><div class="metric-label">Total clientes</div><div class="metric-value">${total}</div><div class="metric-sub">CloudUCM / Entel</div></div>
+  <div class="metric green"><div class="metric-label">Activos</div><div class="metric-value" style="color:#137333">${activos}</div><div class="metric-sub">licencias vigentes</div></div>
+  <div class="metric amber"><div class="metric-label">Por renovar</div><div class="metric-value" style="color:#b05c00">${porRenovar}</div><div class="metric-sub">requieren acción</div></div>
+  <div class="metric red"><div class="metric-label">Suspendidos</div><div class="metric-value" style="color:#c5221f">${suspendidos}</div><div class="metric-sub">sin servicio</div></div>
+  <div class="metric blue"><div class="metric-label">Vencen ≤90d</div><div class="metric-value" style="color:#1a56db">${expiringSoon}</div><div class="metric-sub">atención urgente</div></div>
+`;
+
+// Status donut
+const statusGroups = {};
+clients.forEach(c => { const n=normStatus(c.status); statusGroups[n]=(statusGroups[n]||0)+1; });
+const statusColors = {'Activo':'#34a853','Por renovar':'#fbbc04','Suspendido':'#ea4335','Sin datos':'#9aa0a6'};
+const sLabels = Object.keys(statusGroups);
+document.getElementById('status-legend').innerHTML = sLabels.map(l=>`<span class="legend-item"><span class="legend-dot" style="background:${statusColors[l]}"></span>${l} (${statusGroups[l]})</span>`).join('');
+new Chart(document.getElementById('statusChart'),{type:'doughnut',data:{labels:sLabels,datasets:[{data:sLabels.map(l=>statusGroups[l]),backgroundColor:sLabels.map(l=>statusColors[l]),borderWidth:3,borderColor:'#fff'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}}}});
+
+// Plan donut
+const planGroups = {};
+clients.forEach(c => { const n=normPlan(c.plan); planGroups[n]=(planGroups[n]||0)+1; });
+const planColors = {'Startup':'#1a73e8','SOHO':'#0f9d58','Plus':'#f9ab00','Pro':'#7c4dff','Sin datos':'#9aa0a6'};
+const pLabels = Object.keys(planGroups).sort((a,b)=>planGroups[b]-planGroups[a]);
+document.getElementById('plan-legend').innerHTML = pLabels.map(l=>`<span class="legend-item"><span class="legend-dot" style="background:${planColors[l]}"></span>${l} (${planGroups[l]})</span>`).join('');
+new Chart(document.getElementById('planChart'),{type:'doughnut',data:{labels:pLabels,datasets:[{data:pLabels.map(l=>planGroups[l]),backgroundColor:pLabels.map(l=>planColors[l]),borderWidth:3,borderColor:'#fff'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}}}});
+
+// Timeline
+const months = {};
+for(let i=0;i<18;i++){const d=new Date(today);d.setMonth(d.getMonth()+i);const key=d.toISOString().slice(0,7);months[key]=0;}
+clients.forEach(c=>{if(c.endDate){const k=c.endDate.toISOString().slice(0,7);if(months.hasOwnProperty(k))months[k]++;}});
+const tlLabels = Object.keys(months).map(k=>{const [y,m]=k.split('-');return new Date(y,m-1).toLocaleDateString('es-PE',{month:'short',year:'2-digit'});});
+const tlData = Object.values(months);
+const tlColors = tlData.map((v,i)=>i<3?'#ea4335':i<6?'#fbbc04':'#1a73e8');
+new Chart(document.getElementById('timelineChart'),{type:'bar',data:{labels:tlLabels,datasets:[{label:'Vencimientos',data:tlData,backgroundColor:tlColors,borderRadius:4}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{autoSkip:false,maxRotation:45,font:{size:11}}},y:{beginAtZero:true,ticks:{stepSize:1}}}}});
+
+// Extensions horizontal bar
+const extClients = clients.filter(c=>c.ext).sort((a,b)=>b.ext-a.ext).slice(0,15);
+new Chart(document.getElementById('extChart'),{type:'bar',data:{labels:extClients.map(c=>c.name.length>22?c.name.slice(0,20)+'…':c.name),datasets:[{label:'Extensiones',data:extClients.map(c=>c.ext),backgroundColor:'#0f9d58',borderRadius:4}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{beginAtZero:true}}}});
+
+// Expiring table
+const expRows = clients.filter(c=>{const d=daysLeft(c.endDate);return d!==null&&d<=90;}).sort((a,b)=>daysLeft(a.endDate)-daysLeft(b.endDate));
+const vencidosCount = expRows.filter(c=>daysLeft(c.endDate)<0).length;
+const urgentCount = expRows.filter(c=>{const d=daysLeft(c.endDate);return d>=0&&d<=30;}).length;
+document.getElementById('alert-banner').innerHTML = `⚠️ <strong>${expRows.length} clientes</strong> vencen en los próximos 90 días — ${vencidosCount} ya vencidos · ${urgentCount} vencen en menos de 30 días`;
+document.querySelector('#expiring-table tbody').innerHTML = expRows.map(c=>{
+  const d=daysLeft(c.endDate);
+  const cls=d<0?'badge-red':d<=30?'badge-red':d<=60?'badge-amber':'badge-blue';
+  const label=d<0?`Vencido (${Math.abs(d)}d)`:d===0?'Hoy':`${d} días`;
+  return `<tr><td style="font-weight:500">${c.name}</td><td>${c.plan}</td><td style="font-size:12px">${c.endDate?c.endDate.toLocaleDateString('es-PE'):'—'}</td><td><span class="badge ${cls}">${label}</span></td><td>${badgeStatus(c.status)}</td><td>${badgeEstado(c.estado)}</td></tr>`;
+}).join('');
+
+// Renewal bar
+const ren={'RENOVAR':0,'AUN FALTA':0,'Sin datos':0};
+clients.forEach(c=>{ren[c.estado]=(ren[c.estado]||0)+1;});
+const renColors={'RENOVAR':'#fbbc04','AUN FALTA':'#1a73e8','Sin datos':'#9aa0a6'};
+const rLabels=Object.keys(ren);
+document.getElementById('renewal-legend').innerHTML=rLabels.map(l=>`<span class="legend-item"><span class="legend-dot" style="background:${renColors[l]}"></span>${l} (${ren[l]})</span>`).join('');
+new Chart(document.getElementById('renewalChart'),{type:'bar',data:{labels:rLabels,datasets:[{data:rLabels.map(l=>ren[l]),backgroundColor:rLabels.map(l=>renColors[l]),borderRadius:6}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{stepSize:5}}}}});
+
+// Suspended table
+const susRows=clients.filter(c=>normStatus(c.status)==='Suspendido');
+document.querySelector('#suspended-table tbody').innerHTML=susRows.map(c=>`<tr><td style="font-weight:500">${c.name}</td><td>${c.plan}</td><td>${badgeStatus(c.status)}</td></tr>`).join('');
+
+// Filters + full table
+const allStatuses=[...new Set(clients.map(c=>c.status).filter(s=>s!=='—'))].sort();
+const allPlans=[...new Set(clients.map(c=>normPlan(c.plan)))].sort();
+allStatuses.forEach(s=>{const o=document.createElement('option');o.value=s;o.text=s;document.getElementById('filter-status').appendChild(o);});
+allPlans.forEach(p=>{const o=document.createElement('option');o.value=p;o.text=p;document.getElementById('filter-plan').appendChild(o);});
+
+function renderTable(){
+  const search=document.getElementById('search').value.toLowerCase();
+  const fs=document.getElementById('filter-status').value;
+  const fp=document.getElementById('filter-plan').value;
+  const fe=document.getElementById('filter-estado').value;
+  const filtered=clients.filter(c=>{
+    return c.name.toLowerCase().includes(search)&&
+      (!fs||c.status===fs)&&
+      (!fp||normPlan(c.plan)===fp)&&
+      (!fe||c.estado===fe);
+  });
+  document.getElementById('client-tbody').innerHTML=filtered.map(c=>`
+    <tr>
+      <td style="font-weight:500">${c.name}</td>
+      <td>${c.plan}</td>
+      <td style="text-align:center">${c.ext??'—'}</td>
+      <td style="text-align:center">${c.cc??'—'}</td>
+      <td style="font-size:12px;color:#5f6368">${c.start?c.start.toLocaleDateString('es-PE'):'—'}</td>
+      <td style="font-size:12px">${c.endDate?c.endDate.toLocaleDateString('es-PE'):'—'}</td>
+      <td>${badgeStatus(c.status)}</td>
+      <td>${badgeEstado(c.estado)}</td>
+    </tr>`).join('');
+  document.getElementById('table-count').textContent=`Mostrando ${filtered.length} de ${total} clientes`;
+}
+renderTable();
+
+function switchTab(id){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+  document.querySelector(`[onclick="switchTab('${id}')"]`).classList.add('active');
+  document.getElementById('tab-'+id).classList.add('active');
+}
+</script>
+</body>
+</html>
